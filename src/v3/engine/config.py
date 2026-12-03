@@ -86,6 +86,16 @@ class SimulationConfig:
     # --- device ----------------------------------------------------------
     device: Optional[torch.device] = None
 
+    # --- randomness ------------------------------------------------------
+    # When `seed` is set, the Engine gives itself a private torch.Generator (stored in
+    # `rng`) and ThermalNoiseOperator draws from it. Engines then own their randomness:
+    # two engines with the same seed stepped in lockstep stay identical, and a clone
+    # carries the generator state. When `seed` is None (default) noise draws from the
+    # global torch RNG exactly as before — bit-for-bit (tests/v3/
+    # test_structural_memory_instruments.py enforces this).
+    seed: Optional[int] = None
+    rng: Optional[torch.Generator] = field(default=None, repr=False, compare=False)
+
     def get_device(self) -> torch.device:
         if self.device is not None:
             return self.device

@@ -740,6 +740,72 @@ def selftest_web(H: int = 128, W: int = 32) -> dict:
     return out
 
 
+def coarse_grain(F, block: int = 2, rule: str = "mean") -> np.ndarray:
+    """Block-reduce a 2D field: one obfuscation layer (M19 Block B).
+
+    rule="mean":     block average.
+    rule="majority": binarise at the field's median, then majority vote per block
+                     (ties -> 1, so a uniform-at-median field does not vanish).
+    The edge remainder (shape % block) is trimmed, never padded: padding would invent
+    structure at the boundary.
+    """
+    m = _as_np(F).astype(float)
+    if m.ndim != 2:
+        raise ValueError("coarse_grain expects a 2D field")
+    if rule not in ("mean", "majority"):
+        raise ValueError(f"unknown rule {rule!r}")
+    H, W = (m.shape[0] // block) * block, (m.shape[1] // block) * block
+    if H == 0 or W == 0:
+        raise ValueError("field smaller than one block")
+    m = m[:H, :W]
+    if rule == "majority":
+        m = (m >= np.median(m)).astype(float)
+    r = m.reshape(H // block, block, W // block, block).mean(axis=(1, 3))
+    if rule == "majority":
+        r = (r >= 0.5).astype(float)
+    return r
+
+
+def coarse_grain_stack(F, depth: int, block: int = 2, rule: str = "mean") -> list:
+    """Layers 0..depth, each the coarse-grain of the one below. Layer 0 is the field.
+
+    Stops early (shorter list) if a layer would be smaller than one block — the caller
+    sees how deep the field actually supports, rather than a silently degenerate layer.
+    """
+    layers = [_as_np(F).astype(float)]
+    for _ in range(depth):
+        cur = layers[-1]
+        if cur.shape[0] < block or cur.shape[1] < block:
+            break
+        layers.append(coarse_grain(cur, block=block, rule=rule))
+    return layers
+
+
+def selftest_coarse() -> dict:
+    """Known values: name -> (got, expected, tol)."""
+    a = np.arange(16, dtype=float).reshape(4, 4)
+    cg = coarse_grain(a, 2, "mean")
+    checker = np.indices((8, 8)).sum(axis=0) % 2          # 2x2 blocks are exactly half 1s
+    stripes = np.repeat(np.array([[0., 0., 1., 1.]]), 4, axis=0)
+    maj = coarse_grain(stripes, 2, "majority")
+    odd = coarse_grain(np.ones((5, 7)), 2, "mean")
+    stack = coarse_grain_stack(np.ones((32, 8)), depth=8, block=2)
+    rng = np.random.default_rng(0)
+    noise = rng.standard_normal((64, 64))
+    return {
+        "mean 4x4 [0,0]": (float(cg[0, 0]), 2.5, 1e-12),        # (0+1+4+5)/4
+        "mean 4x4 [1,1]": (float(cg[1, 1]), 12.5, 1e-12),       # (10+11+14+15)/4
+        "mean preserves total/4": (float(cg.sum()), a.sum() / 4, 1e-9),
+        "checker mean -> 0.5": (float(coarse_grain(checker, 2).mean()), 0.5, 1e-12),
+        "stripes majority left": (float(maj[0, 0]), 0.0, 0.0),
+        "stripes majority right": (float(maj[0, 1]), 1.0, 0.0),
+        "odd shape trimmed rows": (float(odd.shape[0]), 2.0, 0.0),
+        "odd shape trimmed cols": (float(odd.shape[1]), 3.0, 0.0),
+        "stack stops at block (layers)": (float(len(stack)), 4.0, 0.0),  # 32x8 -> 16x4 -> 8x2 -> 4x1
+        "white noise var /4 per layer": (float(coarse_grain(noise, 2).var() / noise.var()), 0.25, 0.03),
+    }
+
+
 def _report(title: str, cases: dict) -> bool:
     """Print a calibration table. `expected` of nan means 'must refuse'."""
     print(f"\n  {title} (expected -> measured)")
@@ -771,5 +837,6 @@ if __name__ == "__main__":
     ok &= _report("spectral calibration", selftest_spectrum())
     ok &= _report("web_metrics calibration", selftest_web())
     ok &= _report("3D calibration (expectations derived, not copied)", selftest_3d())
+    ok &= _report("coarse_grain known values", selftest_coarse())
     print(f"\n  overall: {'PASS' if ok else 'FAIL'}")
     raise SystemExit(0 if ok else 1)
