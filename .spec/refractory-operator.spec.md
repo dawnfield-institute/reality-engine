@@ -21,6 +21,15 @@ run as M19 Block A3 with the damping range registered in
 - **Pipeline.** Not in `CANONICAL`; declared in `UNUSED`. Use `build_refractory_pipeline()`.
 - **Metrics.** `refractory_at_cap_frac` and `refractory_event_cv` (M16 T1).
 
+## Global budget (M19 exploration, 2026-12-03)
+
+Optional `refractory_budget` (κ, default `None`). When set, after this tick's growth the
+field-wide excess Σ(R − 1) is held to at most κ · cells by rescaling every cell's excess by
+the same factor. Local growth stays free; the budget is global: a cell gaining suppression
+takes it from the whole, the v4 PAC ledger's per-particle budget carried to the field. The
+rescale factor is published as `refractory_budget_scale`. With `None`, the operator is the
+local refractory above, bit for bit (tested).
+
 ## Reduction
 
 With `refractory_damping = 0` the refractory pipeline reproduces the canonical trajectory

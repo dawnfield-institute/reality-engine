@@ -80,3 +80,21 @@ def test_clone_carries_refractory_history():
     e.run(40)
     t.run(40)
     assert torch.equal(e.state.R, t.state.R) and torch.equal(e.state.n, t.state.n)
+
+
+def test_global_budget_holds_total_excess():
+    """M19 exploration: with a budget, sum(R - 1) never exceeds budget * cells."""
+    e = _engine(build_refractory_pipeline(), refractory_damping=0.05, refractory_budget=0.25,
+                refractory_cap=float("inf"))
+    for _ in range(150):
+        e.tick()
+        assert float((e.state.R - 1.0).sum()) <= 0.25 * e.state.R.numel() * (1 + 1e-9)
+    assert e.state.metrics["refractory_budget_scale"] < 1.0   # the budget actually binds
+
+
+def test_budget_none_is_the_local_operator():
+    a = _engine(build_refractory_pipeline(), refractory_damping=0.05)
+    b = _engine(build_refractory_pipeline(), refractory_damping=0.05, refractory_budget=None)
+    a.run(60)
+    b.run(60)
+    assert torch.equal(_fields(a), _fields(b))

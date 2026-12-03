@@ -78,6 +78,10 @@ class SimulationConfig:
     # brain.py's QPL and registered as unjustified — see M16 exp_01 T4).
     refractory_damping: float = 0.0
     refractory_cap: float = 2.0
+    # Global suppression budget (M19 exploration): when set, the field-wide excess
+    # sum(R - 1) is held to at most refractory_budget * cells by rescaling every cell's
+    # excess after growth, so a cell gaining suppression takes it from the whole.
+    refractory_budget: Optional[float] = None
 
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True

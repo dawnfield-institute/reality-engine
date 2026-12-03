@@ -52,10 +52,22 @@ class RefractoryOperator:
             R = torch.where(mask, torch.clamp(R * XI_GROWTH, max=config.refractory_cap), R)
             n = n + mask.to(n.dtype)
 
+        budget_scale = 1.0
+        if config.refractory_budget is not None:
+            # Global reconciliation (the PAC move, as in the v4 ledger's per-particle budget):
+            # local growth is free; the field-wide excess is held to the budget by rescaling.
+            excess = R - 1.0
+            total = float(excess.sum())
+            cap_total = config.refractory_budget * excess.numel()
+            if total > cap_total > 0:
+                budget_scale = cap_total / total
+                R = 1.0 + excess * budget_scale
+
         metrics = dict(state.metrics)
         metrics.pop("actualize_mask", None)
         metrics["refractory_offset"] = R * config.refractory_damping
         metrics["refractory_at_cap_frac"] = float((R >= config.refractory_cap).float().mean())
+        metrics["refractory_budget_scale"] = budget_scale
         n_mean = float(n.mean())
         metrics["refractory_event_cv"] = float(n.std() / n_mean) if n_mean > 0 else 0.0
         return state.replace(R=R, n=n, metrics=metrics)
