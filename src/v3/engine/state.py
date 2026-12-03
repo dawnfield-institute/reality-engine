@@ -37,6 +37,7 @@ class FieldState:
     # Refractory history (RefractoryOperator only; None when it is not in the pipeline):
     R: Optional[torch.Tensor] = None  # suppression field, x Xi per actualization, capped
     n: Optional[torch.Tensor] = None  # per-cell actualization event count
+    prod: Optional[torch.Tensor] = None  # productivity trace (PruningOperator)
     tick: int = 0
     dt: float = 0.001
     time: float = 0.0
@@ -63,6 +64,7 @@ class FieldState:
             "P": self.P,
             "R": self.R,
             "n": self.n,
+            "prod": self.prod,
             "tick": self.tick,
             "dt": self.dt,
             "time": self.time,

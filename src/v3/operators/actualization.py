@@ -172,7 +172,7 @@ class ActualizationOperator:
             # Nothing actualizes this tick — just accumulate potential
             metrics = dict(state.metrics)
             metrics["actualization_count"] = 0
-            if refractory_offset is not None:
+            if refractory_offset is not None or config.pruning_rate > 0:
                 metrics["actualize_mask"] = actualize_mask
             metrics["potential_mean"] = P_abs.mean().item()
             metrics["potential_max"] = P_abs.max().item()
@@ -225,7 +225,7 @@ class ActualizationOperator:
 
         metrics = dict(state.metrics)
         metrics["actualization_count"] = int(n_actualized)
-        if refractory_offset is not None:
+        if refractory_offset is not None or config.pruning_rate > 0:
             metrics["actualize_mask"] = actualize_mask
         metrics["actualization_local_total"] = local_change.abs().sum().item()
         metrics["actualization_global_total"] = global_pool.abs().sum().item()

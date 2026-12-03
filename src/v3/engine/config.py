@@ -82,6 +82,12 @@ class SimulationConfig:
     # sum(R - 1) is held to at most refractory_budget * cells by rescaling every cell's
     # excess after growth, so a cell gaining suppression takes it from the whole.
     refractory_budget: Optional[float] = None
+    # --- pruning by productivity (M19; PruningOperator, not in CANONICAL) ---
+    # A collapse is productive when the reinjection it generates feeds new collapses
+    # (a neighbour fires on the next tick). Memory where the productivity trace is
+    # below the field mean is erased at pruning_rate * (1 - prod/mean), back to E+I.
+    pruning_rate: float = 0.0
+    pruning_window: int = 50
 
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True

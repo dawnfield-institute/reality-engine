@@ -36,6 +36,7 @@ from ..operators.normalization import NormalizationOperator
 from ..operators.pac_balance import PACBalanceOperator
 from ..operators.phi_cascade import PhiCascadeOperator
 from ..operators.protocol import Pipeline
+from ..operators.pruning import PruningOperator
 from ..operators.qbe import QBEOperator
 from ..operators.rbf import RBFOperator
 from ..operators.refractory import RefractoryOperator
@@ -128,6 +129,10 @@ UNUSED: dict[type, str] = {
         "declines where RBF grows it. It does NOT produce spatial structure — correlation "
         "length is 1.0 cell for both, i.e. neighbouring cells are uncorrelated. Adopting "
         "it changes the spectrum, not the absence of structure.",
+    PruningOperator:
+        "Memory survives by projecting into the future (dft M19, founding doc 16.1): collapses whose "
+        "reinjection feeds new collapses are productive; memory below the field-mean productivity is "
+        "erased back to E+I. Not in CANONICAL; see build_pruning_pipeline().",
     RefractoryOperator:
         "Accumulating local refractory (brain.py QPL), dft M16 exp_01 / M19 Block A3. Not in "
         "CANONICAL: it is the experimental arm. Insert directly after ActualizationOperator "
@@ -151,6 +156,18 @@ def build_refractory_pipeline() -> Pipeline:
         ops.append(op())
         if op is ActualizationOperator:
             ops.append(RefractoryOperator())
+    return Pipeline(ops)
+
+
+def build_pruning_pipeline(refractory: bool = False) -> Pipeline:
+    """Canonical 16 with PruningOperator after Actualization (and RefractoryOperator after it, if asked)."""
+    ops = []
+    for op in CANONICAL:
+        ops.append(op())
+        if op is ActualizationOperator:
+            ops.append(PruningOperator())
+            if refractory:
+                ops.append(RefractoryOperator())
     return Pipeline(ops)
 
 
