@@ -73,6 +73,12 @@ class SimulationConfig:
     actualization_threshold: float = 0.05  # MAR threshold in field units
     actualization_tree_depth: int = 6      # PAC tree redistribution depth
 
+    # --- refractory (dft M16 exp_01; RefractoryOperator, not in CANONICAL) --
+    # damping: gate suppression per unit R, in field units. cap: R ceiling (inherited from
+    # brain.py's QPL and registered as unjustified — see M16 exp_01 T4).
+    refractory_damping: float = 0.0
+    refractory_cap: float = 2.0
+
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True
     enable_confluence: bool = True

@@ -38,6 +38,7 @@ from ..operators.phi_cascade import PhiCascadeOperator
 from ..operators.protocol import Pipeline
 from ..operators.qbe import QBEOperator
 from ..operators.rbf import RBFOperator
+from ..operators.refractory import RefractoryOperator
 from ..operators.sec_tracking import SECTrackingOperator
 from ..operators.spin_statistics import SpinStatisticsOperator
 from ..operators.temperature import TemperatureOperator
@@ -127,6 +128,10 @@ UNUSED: dict[type, str] = {
         "declines where RBF grows it. It does NOT produce spatial structure — correlation "
         "length is 1.0 cell for both, i.e. neighbouring cells are uncorrelated. Adopting "
         "it changes the spectrum, not the absence of structure.",
+    RefractoryOperator:
+        "Accumulating local refractory (brain.py QPL), dft M16 exp_01 / M19 Block A3. Not in "
+        "CANONICAL: it is the experimental arm. Insert directly after ActualizationOperator "
+        "with config.refractory_damping > 0; see build_refractory_pipeline().",
     UnifiedForceOperator:
         "Combined gravity + EM. Not in CANONICAL — including it alongside "
         "GravitationalCollapseOperator would double-count gravity. Used only by "
@@ -137,6 +142,16 @@ UNUSED: dict[type, str] = {
 def build_canonical_pipeline() -> Pipeline:
     """The 16-operator pipeline. Use this unless you have a stated reason not to."""
     return Pipeline([op() for op in CANONICAL])
+
+
+def build_refractory_pipeline() -> Pipeline:
+    """Canonical 16 with RefractoryOperator inserted right after Actualization (M16 exp_01)."""
+    ops = []
+    for op in CANONICAL:
+        ops.append(op())
+        if op is ActualizationOperator:
+            ops.append(RefractoryOperator())
+    return Pipeline(ops)
 
 
 def build_dashboard_pipeline() -> Pipeline:
