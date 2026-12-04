@@ -73,6 +73,22 @@ class SimulationConfig:
     actualization_threshold: float = 0.05  # MAR threshold in field units
     actualization_tree_depth: int = 6      # PAC tree redistribution depth
 
+    # --- refractory (dft M16 exp_01; RefractoryOperator, not in CANONICAL) --
+    # damping: gate suppression per unit R, in field units. cap: R ceiling (inherited from
+    # brain.py's QPL and registered as unjustified — see M16 exp_01 T4).
+    refractory_damping: float = 0.0
+    refractory_cap: float = 2.0
+    # Global suppression budget (M19 exploration): when set, the field-wide excess
+    # sum(R - 1) is held to at most refractory_budget * cells by rescaling every cell's
+    # excess after growth, so a cell gaining suppression takes it from the whole.
+    refractory_budget: Optional[float] = None
+    # --- pruning by productivity (M19; PruningOperator, not in CANONICAL) ---
+    # A collapse is productive when the reinjection it generates feeds new collapses
+    # (a neighbour fires on the next tick). Memory where the productivity trace is
+    # below the field mean is erased at pruning_rate * (1 - prod/mean), back to E+I.
+    pruning_rate: float = 0.0
+    pruning_window: int = 50
+
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True
     enable_confluence: bool = True
@@ -85,6 +101,16 @@ class SimulationConfig:
 
     # --- device ----------------------------------------------------------
     device: Optional[torch.device] = None
+
+    # --- randomness ------------------------------------------------------
+    # When `seed` is set, the Engine gives itself a private torch.Generator (stored in
+    # `rng`) and ThermalNoiseOperator draws from it. Engines then own their randomness:
+    # two engines with the same seed stepped in lockstep stay identical, and a clone
+    # carries the generator state. When `seed` is None (default) noise draws from the
+    # global torch RNG exactly as before — bit-for-bit (tests/v3/
+    # test_structural_memory_instruments.py enforces this).
+    seed: Optional[int] = None
+    rng: Optional[torch.Generator] = field(default=None, repr=False, compare=False)
 
     def get_device(self) -> torch.device:
         if self.device is not None:

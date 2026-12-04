@@ -38,6 +38,13 @@ class ThermalNoiseOperator:
         scale = config.noise_scale
 
         # Single noise field: E += η, I -= η  →  E+I unchanged (PAC-conserving)
-        noise = scale * amplitude * torch.randn_like(state.E)
+        if config.rng is not None:
+            # Engine-owned generator (config.seed set): independent of other engines.
+            noise = scale * amplitude * torch.randn(
+                state.E.shape, generator=config.rng,
+                dtype=state.E.dtype, device=state.E.device,
+            )
+        else:
+            noise = scale * amplitude * torch.randn_like(state.E)
 
         return state.replace(E=state.E + noise, I=state.I - noise)

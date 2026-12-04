@@ -42,6 +42,13 @@ def make_engine(seed: int, **cfg_kwargs) -> Engine:
     measuring reduced physics.
     """
     torch.manual_seed(seed)
+    # seed also goes to the config so the engine owns its noise generator. Before
+    # 2026-12-02 thermal noise drew from the global RNG, so lockstep twins in
+    # durability() consumed alternate draws and diverged before any perturbation
+    # (max|dE| ~ 0.04 after 50 ticks at 64x16). Pass independent_rng=False to
+    # reproduce pre-fix runs.
+    if cfg_kwargs.pop("independent_rng", True):
+        cfg_kwargs.setdefault("seed", seed)
     cfg = SimulationConfig(**cfg_kwargs)
     eng = Engine(config=cfg, pipeline=build_canonical_pipeline())
     eng.initialize(mode=cfg_kwargs.pop("mode", "big_bang"))
@@ -187,3 +194,33 @@ def one_at_a_time(base: dict, factors: dict[str, Sequence[float]]) -> Iterable[d
             cfg["_varied"] = name
             cfg["_factor"] = f
             yield cfg
+
+
+def updown_sweep(engine, set_param: Callable, values: Sequence[float], *,
+                 settle: int, measure: Callable) -> tuple[list[float], list[float]]:
+    """Ramp a control parameter up through `values`, then back down, on ONE engine.
+
+    History is carried across the whole loop — that is the point: a memoryless system
+    retraces itself, a system whose retained structure constrains it does not.
+    set_param(engine, value) applies the control; measure(engine) -> float is read after
+    `settle` ticks at each value. Returns (up, down), both ordered like `values`.
+    """
+    vals = list(values)
+    up: list[float] = []
+    for v in vals:
+        set_param(engine, v)
+        engine.run(settle)
+        up.append(float(measure(engine)))
+    down_rev: list[float] = []
+    for v in reversed(vals):
+        set_param(engine, v)
+        engine.run(settle)
+        down_rev.append(float(measure(engine)))
+    return up, list(reversed(down_rev))
+
+
+def loop_area(values: Sequence[float], up: Sequence[float], down: Sequence[float]) -> float:
+    """Signed area between the up and down branches (trapezoid rule, up - down)."""
+    x = list(values)
+    diff = [u - d for u, d in zip(up, down)]
+    return sum((x[i + 1] - x[i]) * (diff[i] + diff[i + 1]) / 2.0 for i in range(len(x) - 1))

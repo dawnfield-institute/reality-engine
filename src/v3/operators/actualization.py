@@ -157,6 +157,12 @@ class ActualizationOperator:
             threshold = base_threshold * depth_mod
         else:
             threshold = base_threshold
+        # Refractory gate offset (RefractoryOperator, previous tick). Suppressing the drive
+        # at the gate — |P| must exceed threshold + R*damping — rather than draining P keeps
+        # the ledger exact: nothing is removed, firing is only made harder where history says.
+        refractory_offset = state.metrics.get("refractory_offset")
+        if isinstance(refractory_offset, torch.Tensor):
+            threshold = threshold + refractory_offset
         P_abs = P.abs()
         actualize_mask = P_abs > threshold
 
@@ -166,6 +172,8 @@ class ActualizationOperator:
             # Nothing actualizes this tick — just accumulate potential
             metrics = dict(state.metrics)
             metrics["actualization_count"] = 0
+            if refractory_offset is not None or config.pruning_rate > 0:
+                metrics["actualize_mask"] = actualize_mask
             metrics["potential_mean"] = P_abs.mean().item()
             metrics["potential_max"] = P_abs.max().item()
             return state.replace(P=P, metrics=metrics)
@@ -217,6 +225,8 @@ class ActualizationOperator:
 
         metrics = dict(state.metrics)
         metrics["actualization_count"] = int(n_actualized)
+        if refractory_offset is not None or config.pruning_rate > 0:
+            metrics["actualize_mask"] = actualize_mask
         metrics["actualization_local_total"] = local_change.abs().sum().item()
         metrics["actualization_global_total"] = global_pool.abs().sum().item()
         metrics["potential_mean"] = P_new.abs().mean().item()

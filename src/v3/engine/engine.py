@@ -6,7 +6,11 @@ Each tick() pushes state through the pipeline and emits events.
 
 from __future__ import annotations
 
-from typing import Callable, List, Optional
+import copy
+from dataclasses import dataclass
+from typing import Any, Callable, List, Optional
+
+import torch
 
 from .event_bus import EventBus
 from .state import FieldState
@@ -40,6 +44,44 @@ class Engine:
         self.pipeline = pipeline or Pipeline()
         self.bus = bus or EventBus()
         self._state: Optional[FieldState] = state
+        if self.config.seed is not None and self.config.rng is None:
+            gen = torch.Generator(device=self.config.get_device())
+            gen.manual_seed(int(self.config.seed))
+            self.config.rng = gen
+
+    # -- snapshot / clone -------------------------------------------------
+    #
+    # History lives outside FieldState: PhiCascade's two-step rates, Normalization's
+    # initial PAC, Adaptive's previous energy, SECTracking's entropy memory, Confluence's
+    # tick counter, and the RNG. A field-only copy is therefore not a restore. A snapshot
+    # deep-copies state, pipeline (every operator's instance state) and config (including
+    # the engine-owned generator). Bus history is not carried.
+    #
+    # Exact clone continuation is guaranteed only when config.seed is set: with the
+    # global RNG, a clone and its original stepped together would share one stream.
+
+    def snapshot(self) -> "EngineSnapshot":
+        return EngineSnapshot(
+            state=copy.deepcopy(self.state),
+            pipeline=copy.deepcopy(self.pipeline),
+            config=copy.deepcopy(self.config),
+            global_rng_state=torch.get_rng_state(),
+        )
+
+    def restore(self, snap: "EngineSnapshot", restore_global_rng: bool = False) -> None:
+        self._state = copy.deepcopy(snap.state)
+        self.pipeline = copy.deepcopy(snap.pipeline)
+        self.config = copy.deepcopy(snap.config)
+        if restore_global_rng:
+            torch.set_rng_state(snap.global_rng_state)
+
+    def clone(self) -> "Engine":
+        """An independent engine at exactly this point in its history."""
+        snap = self.snapshot()
+        return Engine(
+            config=snap.config, pipeline=snap.pipeline,
+            bus=EventBus(), state=snap.state,
+        )
 
     # -- state property ---------------------------------------------------
 
@@ -134,3 +176,13 @@ class Engine:
             if predicate(state):
                 return state
         return self.state
+
+
+@dataclass
+class EngineSnapshot:
+    """Everything needed to resume an engine exactly: fields, operator history, config
+    (with the engine-owned generator), and the global RNG state for unseeded engines."""
+    state: FieldState
+    pipeline: Any
+    config: SimulationConfig
+    global_rng_state: torch.Tensor

@@ -1,0 +1,32 @@
+# PruningOperator
+
+**Status:** Implemented (2026-12-03)
+**Serves:** dawn-field-theory M19 (founding document §16.1, "erasure prunes, retention propagates"; imperfections
+item 6).
+
+## Idea
+
+Two phase transitions, one cycle: a collapse creates a new certainty, and through Landauer it reinjects entropy
+that must create more things to be selected. The collapse's effect, its memory, has to push into the future. If
+it does not, it is noise and is pruned. This joins SEC collapse and Landauer erasure into one rule.
+
+## Contract
+
+- **Field.** Optional `FieldState.prod`, the productivity trace (`None` unless the operator runs).
+- **Productivity.** A cell's collapse at t−1 is productive in proportion to the neighbours (8, periodic rolls)
+  that fire at t. `prod` is an EMA with window `pruning_window` (default 50).
+- **Pruning.** dM = −`pruning_rate` · dt · M · clamp(1 − prod / mean(prod), 0, 1). Judged against the field
+  mean (a global term). The erased M returns to E and I equally, as deactualization does, so E+I+M(+P) is exact.
+- **Mask.** Actualization exports `actualize_mask` when `pruning_rate > 0` (as it does for a refractory offset).
+  The operator reads the mask and leaves it for a following RefractoryOperator.
+- **Pipeline.** Not in `CANONICAL`; declared in `UNUSED`. `build_pruning_pipeline(refractory=False)`.
+- **Metrics.** `pruning_erased`, `pruning_unproductive_frac`.
+
+## Reduction
+
+At `pruning_rate = 0` the pipeline reproduces canonical E, I, M bit for bit (tested).
+
+## Tests (`tests/v3/test_pruning.py`)
+
+The tests cover the reduction, that a live rate prunes, that PAC closes, that the neighbour count excludes self,
+that a clone carries `prod`, and that the operator is declared and not canonical.
