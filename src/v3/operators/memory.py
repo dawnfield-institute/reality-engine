@@ -161,6 +161,13 @@ class MemoryOperator:
         net_pac_drain = dM_actual * 0.5
         E_new = E - net_pac_drain
         I_new = I - net_pac_drain
+        if config.erasure_return_form == "potential":
+            # The faded memory goes back to I only (sum-neutral shift of its E half to I).
+            faded = torch.minimum(dt * deactualization, M)
+            E_new = E_new - 0.5 * faded
+            I_new = I_new + 0.5 * faded
+        elif config.erasure_return_form != "equal":
+            raise ValueError(f"erasure_return_form={config.erasure_return_form!r}")
 
         # Track emergent mass generation coefficient
         gamma_mean = gamma_local.mean().item()

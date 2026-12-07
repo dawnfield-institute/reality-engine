@@ -112,6 +112,11 @@ class SimulationConfig:
     # not offered. Form "amplify" adds the return to whichever of E, I is larger (grows |E-I|).
     pruning_return_levels: tuple = (4, 16)
     pruning_return_weight: str = "uniform"
+    # How the engine's other erasure channels return memory (M19 exp_14): deactualization (memory
+    # fading where disequilibrium resolves) and the hard M cap. "equal" (default): half to E and
+    # half to I, which leaves E - I unchanged. "potential": all to I, the potential side, the same
+    # law the pruning return uses. A sum-neutral shift, so E + I + M is exact either way.
+    erasure_return_form: str = "equal"
 
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True
