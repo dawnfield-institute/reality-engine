@@ -97,11 +97,21 @@ class SimulationConfig:
     pruning_score: str = "raw"
     # Where the pruned memory goes back (M19 exp_09; the potential of pruned lineages is part of
     # the cycle). Spread: "local" (default, the erasing cell) or "tree" (the PAC tree that collapse
-    # uses, depth actualization_tree_depth). Form: "equal" (default, half to E and half to I, which
+    # uses, depth actualization_tree_depth) or "hierarchy" (below). Form: "equal" (default, half to E and half to I, which
     # leaves E-I and so new imbalance unchanged) or "potential" (all to I, the potential side in the
     # SEC mapping, A = E, P = I). Defaults reproduce the original operator bit for bit.
     pruning_return_spread: str = "local"
     pruning_return_form: str = "equal"
+    # Hierarchical return (M19 exp_10): spread "hierarchy" pools the pruned potential up a bounded
+    # tree of scopes (cell -> block for each size in pruning_return_levels -> field). At each scope
+    # 1/phi of the pool is placed among that scope's cells and 1/phi^2 passes up to the parent (the
+    # per-hop attenuation confluent identity measured); the field places all of what reaches it.
+    # Placement weight within a scope (pruning_return_weight): "uniform", "distinct" (|E-I minus
+    # the scope's mean|, identity as complement), or "equilibrium" (1/(1 + |E-I|/mean|E-I|), cells
+    # with least imbalance). Weighting by contribution would be the local return exactly, so it is
+    # not offered. Form "amplify" adds the return to whichever of E, I is larger (grows |E-I|).
+    pruning_return_levels: tuple = (4, 16)
+    pruning_return_weight: str = "uniform"
 
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True

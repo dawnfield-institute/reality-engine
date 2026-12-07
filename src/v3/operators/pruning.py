@@ -30,6 +30,7 @@ be selected. `pruning_return_spread="tree"` spreads it through the PAC tree coll
 
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 import torch
@@ -50,6 +51,57 @@ def _neighbour_count(mask: torch.Tensor) -> torch.Tensor:
                 continue
             total = total + torch.roll(m, shifts=(du, dv), dims=(0, 1))
     return total
+
+
+_KEEP = 2.0 / (1.0 + math.sqrt(5.0))  # 1/phi placed at each scope; 1/phi^2 passes up
+
+
+def _block_sum(x: torch.Tensor, b: int) -> torch.Tensor:
+    nu, nv = x.shape
+    return x.reshape(nu // b, b, nv // b, b).sum(dim=(1, 3))
+
+
+def _expand(blocks: torch.Tensor, b: int) -> torch.Tensor:
+    return blocks.repeat_interleave(b, dim=0).repeat_interleave(b, dim=1)
+
+
+def _weights(D: torch.Tensor, b: Optional[int], kind: str) -> torch.Tensor:
+    if kind == "uniform":
+        return torch.ones_like(D)
+    if kind == "distinct":
+        ref = D.mean() if b is None else _expand(_block_sum(D, b) / (b * b), b)
+        return (D - ref).abs()
+    if kind == "equilibrium":
+        a = D.abs()
+        return 1.0 / (1.0 + a / (a.mean() + 1e-300))
+    raise ValueError(f"pruning_return_weight={kind!r}")
+
+
+def _place(amount_per_block: torch.Tensor, w: torch.Tensor, b: Optional[int]) -> torch.Tensor:
+    """Place each scope's amount among its cells in proportion to w (uniform if w sums to 0)."""
+    if b is None:
+        tot = float(w.sum())
+        return amount_per_block * (w / tot if tot > 0 else torch.full_like(w, 1.0 / w.numel()))
+    ws = _block_sum(w, b)
+    uniform = torch.full_like(w, 1.0 / (b * b))
+    share = torch.where(_expand(ws, b) > 0, w / _expand(ws, b).clamp_min(1e-300), uniform)
+    return _expand(amount_per_block, b) * share
+
+
+def _hierarchy_return(dM: torch.Tensor, D: torch.Tensor, levels: tuple, kind: str) -> torch.Tensor:
+    """Pool pruned potential up cell -> blocks -> field; place 1/phi at each scope (sum-conserving)."""
+    nu, nv = dM.shape
+    for b in levels:
+        if nu % b or nv % b:
+            raise ValueError(f"pruning_return_levels: block {b} does not tile {nu}x{nv}")
+    ret = _KEEP * dM
+    up = (1.0 - _KEEP) * dM          # cell-resolution field whose block sums carry what passes up
+    for b in levels:
+        pool = _block_sum(up, b)
+        ret = ret + _place(_KEEP * pool, _weights(D, b, kind), b)
+        up = _expand((1.0 - _KEEP) * pool, b) / (b * b)
+    ret = ret + _place(up.sum(), _weights(D, None, kind), None)
+    return ret
 
 
 class PruningOperator:
@@ -102,17 +154,24 @@ class PruningOperator:
         dM = torch.minimum(config.pruning_rate * config.dt * state.M * unproductive, state.M)
         # Landauer: erased memory returns to the ledger (E + I + M exact in every mode).
         spread, form = config.pruning_return_spread, config.pruning_return_form
-        if spread not in ("local", "tree") or form not in ("equal", "potential"):
+        if spread not in ("local", "tree", "hierarchy") or form not in ("equal", "potential", "amplify"):
             raise ValueError(f"pruning_return_spread={spread!r} / pruning_return_form={form!r}")
         ret = dM
         if spread == "tree":
             ret = pac_tree_redistribute(dM, self._get_manifold(state), depth=config.actualization_tree_depth)
+        elif spread == "hierarchy":
+            ret = _hierarchy_return(dM, state.E - state.I, tuple(config.pruning_return_levels),
+                                    config.pruning_return_weight)
         if form == "equal":
             E = state.E + 0.5 * ret
             I = state.I + 0.5 * ret
-        else:
+        elif form == "potential":
             E = state.E
             I = state.I + ret
+        else:  # amplify: to the larger side, so |E - I| grows
+            to_E = (state.E >= state.I).to(ret.dtype)
+            E = state.E + to_E * ret
+            I = state.I + (1.0 - to_E) * ret
         M = state.M - dM
         metrics["pruning_erased"] = float(dM.sum())
         metrics["pruning_unproductive_frac"] = float((score < mean).float().mean())
