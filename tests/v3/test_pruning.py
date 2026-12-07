@@ -98,3 +98,53 @@ def test_log_score_prunes_less_of_the_field_at_long_horizon():
     a.run(150)
     b.run(150)
     assert b.state.metrics["pruning_unproductive_frac"] < a.state.metrics["pruning_unproductive_frac"]
+
+
+def _one_step(**kw):
+    """One PruningOperator call on a seeded engine state with a live trace, for return-mode tests."""
+    e = _engine(build_pruning_pipeline(), pruning_rate=5.0, **kw)
+    e.run(60)
+    s = e.state
+    out = PruningOperator()(s, e.config)
+    return s, out
+
+
+def test_return_modes_keep_the_ledger_exact():
+    for spread in ("local", "tree"):
+        for form in ("equal", "potential"):
+            e = _engine(build_pruning_pipeline(), pruning_rate=5.0,
+                        pruning_return_spread=spread, pruning_return_form=form)
+            e.run(5)
+            p0 = e.state.pac_total
+            e.run(100)
+            assert abs(e.state.pac_total - p0) < 1e-8 * max(1.0, abs(p0)), (spread, form)
+
+
+def test_potential_form_returns_to_I_only():
+    s, out = _one_step(pruning_return_form="potential")
+    dM = s.M - out.M
+    assert float(dM.sum()) > 0
+    assert torch.equal(out.E, s.E)
+    assert torch.allclose(out.I - s.I, dM)
+
+
+def test_tree_spread_moves_the_return_off_the_erasing_cells():
+    s, out = _one_step(pruning_return_spread="tree")
+    dM = s.M - out.M
+    ret = (out.E - s.E) + (out.I - s.I)
+    assert abs(float(ret.sum() - dM.sum())) < 1e-9 * max(1.0, float(dM.sum()))
+    assert not torch.allclose(ret, dM)
+    assert torch.allclose(out.E - s.E, out.I - s.I)   # equal form: E - I unchanged
+
+
+def test_equal_local_return_leaves_imbalance_unchanged():
+    s, out = _one_step()
+    assert torch.allclose(out.E - out.I, s.E - s.I)
+
+
+def test_unknown_return_mode_is_refused():
+    import pytest
+    s, _ = _one_step()
+    cfg = SimulationConfig(nu=32, nv=8, device=CPU, seed=7, pruning_rate=5.0, pruning_return_spread="global")
+    with pytest.raises(ValueError):
+        PruningOperator()(s, cfg)

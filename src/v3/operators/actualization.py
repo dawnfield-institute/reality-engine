@@ -51,6 +51,34 @@ LN_PHI = math.log((1 + math.sqrt(5)) / 2)  # 0.48121182505960344
 _EPS = 1e-12
 
 
+def pac_tree_redistribute(pool: torch.Tensor, manifold: MobiusManifold, depth: int = 6) -> torch.Tensor:
+    """Redistribute field values through PAC tree structure (sum-conserving).
+
+    Iterated Laplacian diffusion with Fibonacci-weighted scales: level k applies one diffusion
+    step and is weighted 1/phi^k, so nearby cells receive more than distant ones. Moebius-aware
+    Laplacian. Shared by ActualizationOperator (collapse) and PruningOperator (erasure return).
+    """
+    PHI = (1 + math.sqrt(5)) / 2
+    result = torch.zeros_like(pool)
+    R = pool.clone()
+    total_weight = 0.0
+
+    for k in range(depth):
+        weight = PHI ** (-(k + 1))  # 1/φ, 1/φ², 1/φ³, ...
+        # One step of diffusion via Laplacian (spreads to neighbors)
+        R = R + 0.25 * manifold.laplacian(R)
+        result = result + weight * R
+        total_weight += weight
+
+    # Normalize to conserve total (prevent PAC leak)
+    pool_sum = pool.sum()
+    result_sum = result.sum()
+    if abs(result_sum.item()) > 1e-10:
+        result = result * (pool_sum / result_sum)
+
+    return result
+
+
 class ActualizationOperator:
     """Gated field integration with MAR threshold and emergent local/global split.
 
@@ -81,35 +109,8 @@ class ActualizationOperator:
         manifold: MobiusManifold,
         depth: int = 6,
     ) -> torch.Tensor:
-        """Redistribute field values through PAC tree structure.
-
-        Uses iterated Laplacian diffusion with Fibonacci-weighted scales.
-        Each level k applies one diffusion step (averaging with neighbors)
-        and weights the result by 1/φ^k. This creates a multi-scale
-        redistribution where nearby cells receive more than distant ones,
-        following the PAC tree's Fibonacci decay.
-
-        Uses the Möbius-aware Laplacian for correct boundary conditions.
-        """
-        PHI = (1 + math.sqrt(5)) / 2
-        result = torch.zeros_like(pool)
-        R = pool.clone()
-        total_weight = 0.0
-
-        for k in range(depth):
-            weight = PHI ** (-(k + 1))  # 1/φ, 1/φ², 1/φ³, ...
-            # One step of diffusion via Laplacian (spreads to neighbors)
-            R = R + 0.25 * manifold.laplacian(R)
-            result = result + weight * R
-            total_weight += weight
-
-        # Normalize to conserve total (prevent PAC leak)
-        pool_sum = pool.sum()
-        result_sum = result.sum()
-        if abs(result_sum.item()) > 1e-10:
-            result = result * (pool_sum / result_sum)
-
-        return result
+        """Redistribute field values through PAC tree structure (see pac_tree_redistribute)."""
+        return pac_tree_redistribute(pool, manifold, depth)
 
     @torch.no_grad()
     def __call__(

@@ -95,6 +95,13 @@ class SimulationConfig:
     # or "log" (log1p), which keeps long horizons' heavy-tailed path counts from letting a
     # few cells set the mean.
     pruning_score: str = "raw"
+    # Where the pruned memory goes back (M19 exp_09; the potential of pruned lineages is part of
+    # the cycle). Spread: "local" (default, the erasing cell) or "tree" (the PAC tree that collapse
+    # uses, depth actualization_tree_depth). Form: "equal" (default, half to E and half to I, which
+    # leaves E-I and so new imbalance unchanged) or "potential" (all to I, the potential side in the
+    # SEC mapping, A = E, P = I). Defaults reproduce the original operator bit for bit.
+    pruning_return_spread: str = "local"
+    pruning_return_form: str = "equal"
 
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True
