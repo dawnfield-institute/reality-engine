@@ -69,3 +69,23 @@ def test_clone_carries_productivity():
     e.run(30)
     t.run(30)
     assert torch.equal(e.state.prod, t.state.prod) and torch.equal(_fields(e), _fields(t))
+
+
+def test_horizon_changes_productivity():
+    a = _engine(build_pruning_pipeline(), pruning_rate=5.0, pruning_horizon=1)
+    b = _engine(build_pruning_pipeline(), pruning_rate=5.0, pruning_horizon=3)
+    a.run(120)
+    b.run(120)
+    assert float(b.state.prod.sum()) > 0
+    assert not torch.equal(a.state.prod, b.state.prod)
+
+
+def test_horizon_one_is_next_tick_neighbours():
+    """horizon 1 credits fired_{t-1} * N(fired_t), the original definition."""
+    e = _engine(build_pruning_pipeline(), pruning_rate=0.0001, pruning_window=1)
+    e.run(30)
+    prev = e.state.metrics["pruning_mask_history"][-1]
+    e.tick()
+    cur = e.state.metrics["pruning_mask_history"][-1]
+    expected = prev.to(e.state.E.dtype) * _neighbour_count(cur.to(e.state.E.dtype))
+    assert torch.equal(e.state.prod, expected)

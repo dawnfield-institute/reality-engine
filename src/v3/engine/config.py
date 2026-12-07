@@ -88,6 +88,9 @@ class SimulationConfig:
     # below the field mean is erased at pruning_rate * (1 - prod/mean), back to E+I.
     pruning_rate: float = 0.0
     pruning_window: int = 50
+    # Cascade horizon in ticks: productivity counts descendant firings `pruning_horizon`
+    # generations on (1 = a neighbour fires on the next tick).
+    pruning_horizon: int = 1
 
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True
