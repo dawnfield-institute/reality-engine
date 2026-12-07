@@ -26,8 +26,18 @@ it does not, it is noise and is pruned. This joins SEC collapse and Landauer era
   cycle). `pruning_return_spread` = "local" (default, the erasing cell) or "tree" (the PAC tree collapse uses,
   `pac_tree_redistribute`, depth `actualization_tree_depth`). `pruning_return_form` = "equal" (default, half to E
   and half to I, which leaves E − I unchanged, so the freed potential creates no new imbalance) or "potential"
-  (all to I, the potential side in the SEC mapping A = E, P = I). Every mode keeps E + I + M exact; an unknown
+  (all to I, the potential side in the SEC mapping A = E, P = I), or "amplify" (see below). Every mode keeps E + I + M exact; an unknown
   mode is refused (tested).
+- **Hierarchical return** (dft M19 exp_10). `pruning_return_spread` = "hierarchy" pools the pruned potential up a
+  bounded tree of scopes, cell → block for each size in `pruning_return_levels` (default (4, 16)) → field. At each
+  scope 1/φ of the pool is placed among that scope's cells and 1/φ² passes up to the parent (the per-hop
+  attenuation confluent identity measured); the field places all of what reaches it. This is the PAC tree as a
+  hierarchy of scopes (f(parent) = Σ f(children)), where `pac_tree_redistribute` flattens it into proximity.
+  Placement weight (`pruning_return_weight`): "uniform", "distinct" (|E−I minus the scope's mean|, identity as
+  complement) or "equilibrium" (1/(1 + |E−I|/mean|E−I|)). Weighting by contribution would reproduce the local
+  return exactly, so it is not offered. Blocks must tile the grid (refused otherwise). Form "amplify" adds the
+  return to the larger of E and I, so |E−I| grows. Exact shares and the ledger are tested; the pass-up is
+  mutation-checked.
 - **Mask.** Actualization exports `actualize_mask` when `pruning_rate > 0` (as it does for a refractory offset).
   The operator reads the mask and leaves it for a following RefractoryOperator.
 - **Pipeline.** Not in `CANONICAL`; declared in `UNUSED`. `build_pruning_pipeline(refractory=False)`.
