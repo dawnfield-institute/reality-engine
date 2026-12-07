@@ -148,3 +148,52 @@ def test_unknown_return_mode_is_refused():
     cfg = SimulationConfig(nu=32, nv=8, device=CPU, seed=7, pruning_rate=5.0, pruning_return_spread="global")
     with pytest.raises(ValueError):
         PruningOperator()(s, cfg)
+
+
+def test_hierarchy_places_phi_shares_exactly():
+    from src.v3.operators.pruning import _hierarchy_return, _KEEP
+    nu, nv = 32, 16
+    dM = torch.zeros(nu, nv, dtype=torch.float64); dM[5, 6] = 1.0
+    D = torch.randn(nu, nv, dtype=torch.float64)
+    ret = _hierarchy_return(dM, D, (4, 16), "uniform")
+    K = _KEEP
+    assert abs(float(ret.sum()) - 1.0) < 1e-12
+    expect_self = K + (1 - K) * K / 16 + (1 - K) ** 2 * K / 256 + (1 - K) ** 3 / (nu * nv)
+    assert abs(float(ret[5, 6]) - expect_self) < 1e-12
+    # a cell in another 16-block receives only the field share: the pool crosses scopes
+    assert abs(float(ret[20, 6]) - (1 - K) ** 3 / (nu * nv)) < 1e-12
+
+
+def test_hierarchy_distinct_weight_follows_the_complement():
+    from src.v3.operators.pruning import _hierarchy_return
+    nu, nv = 16, 16
+    dM = torch.zeros(nu, nv, dtype=torch.float64); dM[0, 0] = 1.0
+    D = torch.zeros(nu, nv, dtype=torch.float64); D[2, 2] = 5.0     # one distinct cell in block (0..3, 0..3)
+    ret = _hierarchy_return(dM, D, (4,), "distinct")
+    others = [float(ret[i, j]) for i in range(4) for j in range(4) if (i, j) not in ((0, 0), (2, 2))]
+    assert float(ret[2, 2]) > max(others)
+    assert abs(float(ret.sum()) - 1.0) < 1e-12
+
+
+def test_hierarchy_and_amplify_keep_the_ledger_exact():
+    for weight in ("uniform", "distinct", "equilibrium"):
+        for form in ("potential", "amplify"):
+            e = _engine(build_pruning_pipeline(), pruning_rate=5.0, pruning_return_spread="hierarchy",
+                        pruning_return_levels=(4, 8), pruning_return_weight=weight, pruning_return_form=form)
+            e.run(5)
+            p0 = e.state.pac_total
+            e.run(80)
+            assert abs(e.state.pac_total - p0) < 1e-8 * max(1.0, abs(p0)), (weight, form)
+
+
+def test_amplify_grows_imbalance():
+    s, out = _one_step(pruning_return_form="amplify")
+    assert bool(((out.E - out.I).abs() >= (s.E - s.I).abs() - 1e-15).all())
+    assert float((out.E - out.I).abs().sum()) > float((s.E - s.I).abs().sum())
+
+
+def test_hierarchy_levels_must_tile():
+    import pytest
+    from src.v3.operators.pruning import _hierarchy_return
+    with pytest.raises(ValueError):
+        _hierarchy_return(torch.zeros(30, 16), torch.zeros(30, 16), (4,), "uniform")
