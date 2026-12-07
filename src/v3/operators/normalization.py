@@ -72,8 +72,12 @@ class NormalizationOperator:
 
         # Landauer: 1 unit M destroyed -> 1 unit E+I (split equally)
         reinjection = dM_removed * 0.5
-        E_cur = state.E + reinjection
-        I_cur = state.I + reinjection
+        if config.erasure_return_form == "potential":   # M19 exp_14: all to I, the potential side
+            E_cur = state.E
+            I_cur = state.I + dM_removed
+        else:
+            E_cur = state.E + reinjection
+            I_cur = state.I + reinjection
 
         # --- Tanh safety clamp ---
         E_clamped = s * torch.tanh(E_cur / s)
