@@ -22,6 +22,12 @@ it does not, it is noise and is pruned. This joins SEC collapse and Landauer era
   long horizon's heavy-tailed path counts do not let a few cells set the mean (tested).
 - **Pruning.** dM = −`pruning_rate` · dt · M · clamp(1 − prod / mean(prod), 0, 1). Judged against the field
   mean (a global term). The erased M returns to E and I equally, as deactualization does, so E+I+M(+P) is exact.
+- **Return.** Where the erased memory goes back (dft M19 exp_09: the potential of pruned lineages is part of the
+  cycle). `pruning_return_spread` = "local" (default, the erasing cell) or "tree" (the PAC tree collapse uses,
+  `pac_tree_redistribute`, depth `actualization_tree_depth`). `pruning_return_form` = "equal" (default, half to E
+  and half to I, which leaves E − I unchanged, so the freed potential creates no new imbalance) or "potential"
+  (all to I, the potential side in the SEC mapping A = E, P = I). Every mode keeps E + I + M exact; an unknown
+  mode is refused (tested).
 - **Mask.** Actualization exports `actualize_mask` when `pruning_rate > 0` (as it does for a refractory offset).
   The operator reads the mask and leaves it for a following RefractoryOperator.
 - **Pipeline.** Not in `CANONICAL`; declared in `UNUSED`. `build_pruning_pipeline(refractory=False)`.
@@ -33,5 +39,7 @@ At `pruning_rate = 0` the pipeline reproduces canonical E, I, M bit for bit (tes
 
 ## Tests (`tests/v3/test_pruning.py`)
 
-The tests cover the reduction, that a live rate prunes, that PAC closes, that the neighbour count excludes self,
+The tests cover the reduction, that a live rate prunes, that PAC closes in every return mode, that the potential
+form returns to I only, that the tree spread moves the return off the erasing cells (fails when the tree is
+bypassed, mutation-checked), that the default return leaves E − I unchanged, that an unknown mode is refused, that the neighbour count excludes self,
 that a clone carries `prod`, and that the operator is declared and not canonical.
