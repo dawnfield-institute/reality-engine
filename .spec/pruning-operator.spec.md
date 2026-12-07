@@ -18,6 +18,8 @@ it does not, it is noise and is pruned. This joins SEC collapse and Landauer era
 - **Horizon.** `pruning_horizon` (default 1) extends productivity to the descendant cascade over k ticks:
   G_0 = fired_t, G_j = fired_{t−j} · N(G_{j−1}), credited to cells that fired k ticks ago (path counts, judged
   against the field mean). Horizon 1 is the original next-tick rule (tested).
+- **Score.** `pruning_score` = "raw" (default) or "log" (log1p of the trace) before the mean-relative judgement, so a
+  long horizon's heavy-tailed path counts do not let a few cells set the mean (tested).
 - **Pruning.** dM = −`pruning_rate` · dt · M · clamp(1 − prod / mean(prod), 0, 1). Judged against the field
   mean (a global term). The erased M returns to E and I equally, as deactualization does, so E+I+M(+P) is exact.
 - **Mask.** Actualization exports `actualize_mask` when `pruning_rate > 0` (as it does for a refractory offset).

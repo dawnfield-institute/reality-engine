@@ -76,17 +76,18 @@ class PruningOperator:
         history.append(mask.clone())
         metrics["pruning_mask_history"] = history[-horizon:]
 
-        mean = float(prod.mean())
+        score = torch.log1p(prod) if config.pruning_score == "log" else prod
+        mean = float(score.mean())
         if config.pruning_rate <= 0 or mean <= 0:
             metrics["pruning_erased"] = 0.0
             return state.replace(prod=prod, metrics=metrics)
 
-        unproductive = torch.clamp(1.0 - prod / mean, 0.0, 1.0)
+        unproductive = torch.clamp(1.0 - score / mean, 0.0, 1.0)
         dM = torch.minimum(config.pruning_rate * config.dt * state.M * unproductive, state.M)
         # Landauer: erased memory returns to the ledger, split equally (as deactualization does).
         E = state.E + 0.5 * dM
         I = state.I + 0.5 * dM
         M = state.M - dM
         metrics["pruning_erased"] = float(dM.sum())
-        metrics["pruning_unproductive_frac"] = float((prod < mean).float().mean())
+        metrics["pruning_unproductive_frac"] = float((score < mean).float().mean())
         return state.replace(E=E, I=I, M=M, prod=prod, metrics=metrics)

@@ -89,3 +89,12 @@ def test_horizon_one_is_next_tick_neighbours():
     cur = e.state.metrics["pruning_mask_history"][-1]
     expected = prev.to(e.state.E.dtype) * _neighbour_count(cur.to(e.state.E.dtype))
     assert torch.equal(e.state.prod, expected)
+
+
+def test_log_score_prunes_less_of_the_field_at_long_horizon():
+    """A heavy-tailed raw score leaves most cells below the mean; log1p spreads the judgement."""
+    a = _engine(build_pruning_pipeline(), pruning_rate=5.0, pruning_horizon=3, pruning_score="raw")
+    b = _engine(build_pruning_pipeline(), pruning_rate=5.0, pruning_horizon=3, pruning_score="log")
+    a.run(150)
+    b.run(150)
+    assert b.state.metrics["pruning_unproductive_frac"] < a.state.metrics["pruning_unproductive_frac"]
