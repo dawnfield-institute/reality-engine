@@ -197,3 +197,19 @@ def test_hierarchy_levels_must_tile():
     from src.v3.operators.pruning import _hierarchy_return
     with pytest.raises(ValueError):
         _hierarchy_return(torch.zeros(30, 16), torch.zeros(30, 16), (4,), "uniform")
+
+
+def test_mean_fixed_none_is_bit_identical():
+    a = _engine(build_pruning_pipeline(), pruning_rate=5.0)
+    b = _engine(build_pruning_pipeline(), pruning_rate=5.0, pruning_mean_fixed=None)
+    a.run(60)
+    b.run(60)
+    assert torch.equal(_fields(a), _fields(b))
+
+
+def test_mean_fixed_is_the_reference():
+    """A huge reference judges every cell unproductive, a tiny one almost none (fails if the value is ignored)."""
+    live = _one_step()[1].metrics["pruning_erased"]
+    high = _one_step(pruning_mean_fixed=1e9)[1].metrics["pruning_erased"]
+    low = _one_step(pruning_mean_fixed=1e-12)[1].metrics["pruning_erased"]
+    assert high > live > low

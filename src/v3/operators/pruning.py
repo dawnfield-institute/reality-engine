@@ -145,7 +145,8 @@ class PruningOperator:
         metrics["pruning_mask_history"] = history[-horizon:]
 
         score = torch.log1p(prod) if config.pruning_score == "log" else prod
-        mean = float(score.mean())
+        fixed = getattr(config, "pruning_mean_fixed", None)
+        mean = float(score.mean()) if fixed is None else float(fixed)
         if config.pruning_rate <= 0 or mean <= 0:
             metrics["pruning_erased"] = 0.0
             return state.replace(prod=prod, metrics=metrics)
