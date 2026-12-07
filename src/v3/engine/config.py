@@ -117,6 +117,10 @@ class SimulationConfig:
     # half to I, which leaves E - I unchanged. "potential": all to I, the potential side, the same
     # law the pruning return uses. A sum-neutral shift, so E + I + M is exact either way.
     erasure_return_form: str = "equal"
+    # Diagnosis (M19 exp_18): hold the reference the pruning score is judged against at a fixed value
+    # instead of the live field mean. The live mean is the operator's one global term: a local event
+    # shifts it and every cell's pruning moves at once. None (default) = live mean, bit-identical.
+    pruning_mean_fixed: Optional[float] = None
 
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True

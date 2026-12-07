@@ -22,6 +22,10 @@ it does not, it is noise and is pruned. This joins SEC collapse and Landauer era
   long horizon's heavy-tailed path counts do not let a few cells set the mean (tested).
 - **Pruning.** dM = −`pruning_rate` · dt · M · clamp(1 − prod / mean(prod), 0, 1). Judged against the field
   mean (a global term). The erased M returns to E and I equally, as deactualization does, so E+I+M(+P) is exact.
+- **Fixed reference (diagnosis).** `pruning_mean_fixed` (default None = the live field mean) holds the reference at a
+  given value. The live mean is the operator's one global term: a local event shifts it and every cell's pruning
+  moves at once. dft M19 exp_18 uses the fixed reference to measure whether that term carries a local disturbance
+  across the field. None reproduces the operator bit for bit (tested); a fixed value is used as given (tested).
 - **Return.** Where the erased memory goes back (dft M19 exp_09: the potential of pruned lineages is part of the
   cycle). `pruning_return_spread` = "local" (default, the erasing cell) or "tree" (the PAC tree collapse uses,
   `pac_tree_redistribute`, depth `actualization_tree_depth`). `pruning_return_form` = "equal" (default, half to E
@@ -52,4 +56,5 @@ At `pruning_rate = 0` the pipeline reproduces canonical E, I, M bit for bit (tes
 The tests cover the reduction, that a live rate prunes, that PAC closes in every return mode, that the potential
 form returns to I only, that the tree spread moves the return off the erasing cells (fails when the tree is
 bypassed, mutation-checked), that the default return leaves E − I unchanged, that an unknown mode is refused, that the neighbour count excludes self,
-that a clone carries `prod`, and that the operator is declared and not canonical.
+that a clone carries `prod`, that `pruning_mean_fixed=None` is bit-identical and a fixed reference changes the
+pruning, and that the operator is declared and not canonical.
