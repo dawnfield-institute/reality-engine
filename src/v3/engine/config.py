@@ -88,6 +88,13 @@ class SimulationConfig:
     # below the field mean is erased at pruning_rate * (1 - prod/mean), back to E+I.
     pruning_rate: float = 0.0
     pruning_window: int = 50
+    # Cascade horizon in ticks: productivity counts descendant firings `pruning_horizon`
+    # generations on (1 = a neighbour fires on the next tick).
+    pruning_horizon: int = 1
+    # How productivity is scaled before it is judged against the field mean: "raw" (counts),
+    # or "log" (log1p), which keeps long horizons' heavy-tailed path counts from letting a
+    # few cells set the mean.
+    pruning_score: str = "raw"
 
     # --- operator toggles ------------------------------------------------
     enable_thermal_noise: bool = True
