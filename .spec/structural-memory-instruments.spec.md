@@ -51,6 +51,15 @@ that needs four things the engine did not have:
   smaller than one block).
 - Both with `selftest()` coverage.
 
+### Erasure return form (`erasure_return_form`, dft M19 exp_14)
+
+Deactualization (MemoryOperator) and the hard M cap (NormalizationOperator) return erased memory to the ledger.
+"equal" (default): half to E and half to I, which leaves E − I unchanged. "potential": all to I, the potential
+side (the same law as `pruning_return_form="potential"`, M19 exp_09). In MemoryOperator it is a sum-neutral shift
+of the faded memory's E half to I (faded = min(dt · deactualization, M)); in NormalizationOperator the capped excess
+goes to I. E + I + M is exact either way; the default is bit-identical to main (sha256 5d495b19…). Tested in
+`tests/v3/test_erasure_return.py` (ledger, the shift, the cap, refusal); both channels mutation-checked.
+
 ## Tests (`tests/v3/test_structural_memory_instruments.py`)
 - Reduction: `seed=None` reproduces the global-RNG trajectory exactly.
 - Twin independence: two engines with the same `seed` in lockstep stay identical (noise on).
